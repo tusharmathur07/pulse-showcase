@@ -3230,23 +3230,33 @@ explicitly so the forecast does not silently omit it.</div>
       pts = pre;
       drawECG();
     } else {
+      /* One loop only, paced by the clock: same speed on any screen, however long the tab is open. */
+      var SAMPLE_MS = 1000 / 60;
       var nextBeat = performance.now() + 900;
-      var running = true;
+      var rafId = 0, last = 0, acc = 0;
       function tick(now){
-        if(!running){ return; }
-        if(now >= nextBeat && beatQueue.length === 0){
-          ecgBeat(0.9 + Math.random() * 0.3);
-          nextBeat = now + 1700 + Math.random() * 1200;
+        rafId = requestAnimationFrame(tick);
+        if(!last){ last = now; }
+        acc += Math.min(Math.max(now - last, 0), 100);  /* never catch up after a pause */
+        last = now;
+        var moved = false;
+        while(acc >= SAMPLE_MS){
+          acc -= SAMPLE_MS;
+          if(now >= nextBeat && beatQueue.length === 0){
+            ecgBeat(0.9 + Math.random() * 0.3);
+            nextBeat = now + 1700 + Math.random() * 1200;
+          }
+          pts.push(beatQueue.length ? beatQueue.shift() : (Math.random() - 0.5) * 0.9);
+          pts.shift();
+          moved = true;
         }
-        pts.push(beatQueue.length ? beatQueue.shift() : (Math.random() - 0.5) * 0.9);
-        pts.shift();
-        drawECG();
-        requestAnimationFrame(tick);
+        if(moved){ drawECG(); }
       }
-      requestAnimationFrame(tick);
+      function startECG(){ if(!rafId){ last = 0; acc = 0; rafId = requestAnimationFrame(tick); } }
+      function stopECG(){ if(rafId){ cancelAnimationFrame(rafId); rafId = 0; } }
+      startECG();
       document.addEventListener('visibilitychange', function(){
-        if(document.hidden){ running = false; }
-        else if(!running){ running = true; requestAnimationFrame(tick); }
+        if(document.hidden){ stopECG(); } else { startECG(); }
       });
       var lastHover = 0;
       mast.addEventListener('mousemove', function(){
